@@ -5,6 +5,11 @@ and versions follow `MAJOR.MINOR` or `MAJOR.MINOR.PATCH` (the Android `versionNa
 
 ## [Unreleased]
 
+### Added
+- **Fast ink**, on by default (menu → App): the line you are writing has a layer of its own and is drawn as soon as the pen
+  moves, with a short predicted tip, instead of waiting for the next redraw of the whole board. The Android app also asks
+  for the pen's movements as they happen. Predicted points are never stored or read. `web/fastink.js`, `web/app.js`.
+
 ### Fixed
 - `log 10³`, `ln x²` and `sin x²` are read as the function of the power (`log 10³` is `3`, not `1`). Brackets keep the
   other meaning: `(sin x)²`, `sin² x`.
