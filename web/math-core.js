@@ -86,11 +86,14 @@ const MathCore = (() => {
     };
     // sin2x and sin2π read as sin(2x) and sin(2π): a bare number or constant keeps absorbing the
     // variables/constants written right after it. Another function name always ends the argument.
+    // A power written on such an argument belongs to it: sin x² is sin(x²) and log 10³ is log(1000).
+    // With brackets the power applies to the function: sin(x)² is (sin x)².
     const functionArgument = () => {
       let n = postfix();
       if (n.type !== 'number' && n.type !== 'symbol') return n;
+      n = raised(n);
       while (peek() === 'π' || peek() === 'e' || peek() === 'x' || peek() === '√') {
-        enter(); const rhs = postfix(); leave();
+        enter(); const rhs = power(); leave();
         n = nodes('binary', {op: '*', left: n, right: rhs});
       }
       return n;
@@ -100,11 +103,12 @@ const MathCore = (() => {
       while (peek() === '!' || peek() === '%') n = nodes(peek() === '!' ? 'factorial' : 'percent', {arg: n, token: next()});
       return n;
     };
-    const power = () => {
-      let n = postfix();
-      if (peek() === '^') { next(); n = nodes('binary', {op: '^', left: n, right: exponent()}); }
-      return n;
+    const raised = base => {
+      if (peek() !== '^') return base;
+      next();
+      return nodes('binary', {op: '^', left: base, right: exponent()});
     };
+    const power = () => raised(postfix());
     const unary = () => {
       if (peek() === '+' || peek() === '-') { const op = next(); enter(); const arg = unary(); leave(); return op === '-' ? nodes('negate', {arg}) : arg; }
       return power();
