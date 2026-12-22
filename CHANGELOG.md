@@ -5,6 +5,11 @@ and versions follow `MAJOR.MINOR` or `MAJOR.MINOR.PATCH` (the Android `versionNa
 
 ## [Unreleased]
 
+### Fixed
+- `log 10³`, `ln x²` and `sin x²` are read as the function of the power (`log 10³` is `3`, not `1`). Brackets keep the
+  other meaning: `(sin x)²`, `sin² x`.
+- Whole numbers are written with every digit up to 36 (`12345678901234×1000` showed `≈12345678900000000`).
+
 ## [5.9] - 2026-11-17
 
 Updates 5.8 in place from the app. `versionCode` 25.

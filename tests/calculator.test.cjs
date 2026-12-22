@@ -29,3 +29,11 @@ test('equation rendering and no false exactness', () => {
   assert.equal(compute(['x','^','(','2',')','+','1','=','0']).text,'S=∅');
   assert.equal(compute(['x','/','x','=','1']).text,'= unsupported');
 });
+
+test('whole numbers are written with every digit', () => {
+  const text = (s) => Calculator.compute(s.match(/\d+|\S/g), {}, true).text;
+  assert.equal(text('100000*100000'), '10000000000');
+  assert.equal(text('12345678901234*1000'), '12345678901234000');
+  assert.equal(text('-99999999999*99999999999'), '-9999999999800000000001');
+  assert.ok(text('1000000000000000000000000000000000000*10').startsWith('≈'));
+});
