@@ -87,3 +87,12 @@ test('hostile input stays bounded', () => {
   assert.throws(() => v('not-an-array'), MathCore.MathError);
   fails(() => v(['9', '!', '!', '!', '!']), 'undefined'); // 9!!!! overflows the factorial domain
 });
+
+test('a power on a bare argument belongs to the argument; brackets raise the function', () => {
+  assert.equal(v(['log','10','^','(','3',')']),3);
+  assert.equal(v(['ln','e','^','(','2',')']),2);
+  within(v(['sin','2','^','(','2',')']),Math.sin(4));
+  within(v(['sin','π','^','2']),Math.sin(Math.PI**2));
+  within(v(['sin','(','2',')','^','2']),Math.sin(2)**2);
+  within(v(['sin','^','2','2']),Math.sin(2)**2);
+});

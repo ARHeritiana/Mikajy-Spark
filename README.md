@@ -66,6 +66,7 @@ parentheses. The unknown `x` can be written as a cursive x (two arcs back to bac
 before an exponent) and is then shown as `x`. Brackets written `)(` between two groups stay brackets (they are taller
 than the digits around them). Check recognition before trusting a result.
 `sin 2x` is read as `sin(2x)`; a second function name always ends the argument (`sin x cos x`).
+A power on a bare argument belongs to it (`sin x²` is `sin(x²)`, `log 10³` is `3`); write `(sin x)²` or `sin² x` to raise the function.
 
 ## Mathematical scope (correctness-first)
 

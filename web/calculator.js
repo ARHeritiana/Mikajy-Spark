@@ -23,6 +23,12 @@ const Calculator = (() => {
         return [...sign, {f: [String(p), String(d)]}];
       }
     }
+    // A whole number is written with every digit (12345678901234×1000 must not read ≈12345678900000000);
+    // only one too long to read on a phone is rounded.
+    if (rational && rational.d === 1n) {
+      const whole = String(rational.n);
+      if (whole.replace('-', '').length <= 36) return [textPiece(whole)];
+    }
     const exactDisplay = rational && Core.exactDecimal(rational);
     // Never quietly turn a numeric approximation into an exact claim.
     const prefix = exactDisplay ? '' : '≈';
