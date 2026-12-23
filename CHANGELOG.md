@@ -5,6 +5,10 @@ and versions follow `MAJOR.MINOR` or `MAJOR.MINOR.PATCH` (the Android `versionNa
 
 ## [Unreleased]
 
+## [5.10] - 2026-12-31
+
+Updates 5.9 in place from the app. `versionCode` 26.
+
 ### Added
 - **Fast ink**, on by default (menu → App): the line you are writing has a layer of its own and is drawn as soon as the pen
   moves, with a short predicted tip, instead of waiting for the next redraw of the whole board. The Android app also asks
