@@ -61,12 +61,12 @@ function step(dt,now){let act=false;for(const L of lines)for(const n of allNodes
  for(const n of fx)if(stepN(n,dt,now))act=true;if(fx.length)fx=fx.filter(n=>n.a>.02);
  if(ghosts.length)ghosts=ghosts.filter(g=>now-g.t0<420);return act||ghosts.length>0}
 function kick(){if(!raf){tPrev=performance.now();raf=requestAnimationFrame(frame)}}
-function frame(now){raf=0;const dt=Math.min(.05,(now-tPrev)/1000);tPrev=now;const act=step(dt,now);render(now);if(act||cur)kick()}
+function frame(now){raf=0;const dt=Math.min(.05,(now-tPrev)/1000);tPrev=now;const act=step(dt,now);render(now);if(act||(cur&&!fast))kick()}
 /** Fades a node (and everything inside it) out. */
 function kill(n){for(const v of visuals([n])){v.ta=0;v.tsz=(v.tsz||v.sz)*.8;v.ty=(v.ty??v.y)+14;v.ink=null;v.delay=0;fx.push(v)}}
 
 /* ---------- drawing ---------- */
-function fit(){const d=DPR=Math.min(devicePixelRatio||1,2);SW=innerWidth;SH=innerHeight;cv.width=SW*d;cv.height=SH*d;ADV.clear();lines.forEach(layoutLine);kick()}
+function fit(){const d=DPR=Math.min(devicePixelRatio||1,2);SW=innerWidth;SH=innerHeight;cv.width=SW*d;cv.height=SH*d;wet.width=SW*d;wet.height=SH*d;wetBox=null;ADV.clear();lines.forEach(layoutLine);drawWet();kick()}
 function strokePath(s){ctx.beginPath();ctx.moveTo(...s[0]);ctx.lineTo(...mid(s[0],s[1]));for(let i=1;i<s.length-1;i++)ctx.quadraticCurveTo(...s[i],...mid(s[i],s[i+1]));ctx.lineTo(...s[s.length-1]);ctx.stroke()}
 function drawInk(s,a){if(a<=.01||!s.length)return;ctx.globalAlpha=a;ctx.strokeStyle=ctx.fillStyle=palette.ink;ctx.lineWidth=4.5;ctx.lineCap=ctx.lineJoin='round';
  if(s.length==1){ctx.beginPath();ctx.arc(s[0][0],s[0][1],2.6,0,7);ctx.fill()}else strokePath(s);ctx.globalAlpha=1}
@@ -81,7 +81,7 @@ function render(now){ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv
  if(!started&&!lines.length&&!cur){ctx.globalAlpha=.25;ctx.fillStyle=palette.ink;ctx.font='54px '+FONT;ctx.textAlign='center';ctx.fillText(T('writeHint'),SW/2,SH/2);ctx.textAlign='left';ctx.globalAlpha=1}
  for(const L of lines){allNodes(L).forEach(drawNode);L.ink.forEach(s=>drawInk(s.full||s,1))}
  fx.forEach(drawNode);ghosts.forEach(g=>drawInk(g.pts,1-(now-g.t0)/420));
- if(cur)drawInk(cur.length>1&&(cur.raw||cur.pred)?cur.concat(cur.raw?[cur.raw]:[],cur.pred||[]):cur,1);   // live stroke up to the pen tip (+ predicted points; never stored)
+ if(cur&&!fast)drawInk(cur.length>1&&(cur.raw||cur.pred)?cur.concat(cur.raw?[cur.raw]:[],cur.pred||[]):cur,1);   // live stroke up to the pen tip (+ predicted points; never stored)
  if(drag){ctx.font='44px '+FONT;const w=ctx.measureText(drag.text).width+30,x=drag.x-w/2,y=drag.y-86;ctx.save();ctx.shadowColor=palette.dragShadow;ctx.shadowBlur=16;ctx.shadowOffsetY=4;ctx.fillStyle=palette.dragBackground;ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,60,16):ctx.rect(x,y,w,60);ctx.fill();ctx.restore();ctx.strokeStyle=palette.accent;ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,60,16):ctx.rect(x,y,w,60);ctx.stroke();ctx.fillStyle=palette.accent;ctx.textBaseline='middle';ctx.fillText(drag.text,x+15,y+32);ctx.textBaseline='alphabetic'}}
 /** On-screen box of a node right now (hit tests for taps and drags). */
 function nowBox(n){if(n.t=='frac')return{x0:n.x,x1:n.x+n.bw,y0:n.y-.12*n.ts,y1:n.y+.12*n.ts};if(n.t=='root')return{x0:n.x,x1:Math.max(n.vx,n.x+.56*n.sz),y0:n.top,y1:Math.max(n.y,n.bot||n.y)};
@@ -351,15 +351,35 @@ function tapCycle(p){for(const L of lines)for(const g of visuals(L.seq)){if(g.t!
 
 /* ---------- pen input ---------- */
 const pt=e=>[e.clientX,e.clientY];
+/* Fast ink: the stroke being written has a layer of its own, drawn as soon as a sample arrives (no wait for the next
+ * frame, no redraw of the rest of the board), with a short predicted tip. `fast` is true while such a stroke is down. */
+const wet=$('wet'),wctx=wet.getContext('2d'),tip=FastInk.tracker();
+let fast=false,rawSeen=false,wetBox=null,wetIdle=null;
+function clearWet(){if(!wetBox)return;wctx.setTransform(1,0,0,1,0,0);wctx.clearRect(...wetBox);wetBox=null}
+function drawWet(){clearTimeout(wetIdle);clearWet();if(!fast||!cur)return;
+ const ahead=cur.length>1?tip.predict(performance.now()):null,s=cur.raw&&cur.length>1?cur.concat([cur.raw],ahead?[ahead]:[]):cur;
+ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const q of s){x0=Math.min(x0,q[0]);y0=Math.min(y0,q[1]);x1=Math.max(x1,q[0]);y1=Math.max(y1,q[1])}
+ wetBox=[Math.floor((x0-6)*DPR),Math.floor((y0-6)*DPR),Math.ceil((x1-x0+12)*DPR)+1,Math.ceil((y1-y0+12)*DPR)+1];
+ wctx.setTransform(DPR,0,0,DPR,0,0);const keep=ctx;ctx=wctx;drawInk(s,1);ctx=keep;
+ if(ahead)wetIdle=setTimeout(drawWet,FastInk.STALE+5)}   // the pen stopped: take the predicted tip back
+/** The stroke is over: the board is drawn with it and the layer is emptied in the same frame. */
+function endWet(){if(!fast)return;fast=false;clearTimeout(wetIdle);render(performance.now());clearWet();kick()}
+/** Adds the samples of one pointer event to the stroke being written. */
+function extend(e){const all=e.getCoalescedEvents?e.getCoalescedEvents():[],es=all.length?all:[e];
+ for(const ev of es){const q=pt(ev),l=cur[cur.length-1];if(fast)tip.add(q[0],q[1],ev.timeStamp);const d=Math.hypot(q[0]-l[0],q[1]-l[1]);if(d<2.5)continue;down.len+=d;cur.raw=q;cur.push([l[0]*.35+q[0]*.65,l[1]*.35+q[1]*.65])}
+ if(down.len>=8)clearTimeout(lp)}
 cv.onpointerdown=e=>{if(!e.isPrimary)return;clearTimeout(rt);cv.setPointerCapture(e.pointerId);started=true;cur=[pt(e)];down={t:performance.now(),p:pt(e),len:0};clearTimeout(lp);
- lp=setTimeout(()=>{if(cur&&down.len<8){const d=hitDrag(down.p);if(d){cur=null;beginDrag(d,down.p)}}},450);kick()};
-cv.onpointermove=e=>{if(!e.isPrimary)return;if(drag){dragMove(pt(e));return}if(!cur)return;const es=e.getCoalescedEvents?e.getCoalescedEvents():[e];
- for(const ev of es){const q=pt(ev),l=cur[cur.length-1];const d=Math.hypot(q[0]-l[0],q[1]-l[1]);if(d<2.5)continue;down.len+=d;cur.raw=q;cur.push([l[0]*.35+q[0]*.65,l[1]*.35+q[1]*.65])}
- cur.pred=e.getPredictedEvents?e.getPredictedEvents().slice(0,2).map(pt):null;if(down.len>=8)clearTimeout(lp);kick()};
+ fast=SET.fastink==='on';rawSeen=false;tip.reset();tip.add(e.clientX,e.clientY,e.timeStamp);drawWet();
+ lp=setTimeout(()=>{if(cur&&down.len<8){const d=hitDrag(down.p);if(d){cur=null;endWet();beginDrag(d,down.p)}}},450);kick()};
+/* Where the browser offers it, raw updates bring the samples sooner than pointermove (which waits for the next frame). */
+cv.onpointerrawupdate=e=>{if(!fast||!cur||drag||!e.isPrimary)return;rawSeen=true;extend(e);drawWet()};
+cv.onpointermove=e=>{if(!e.isPrimary)return;if(drag){dragMove(pt(e));return}if(!cur)return;
+ if(fast){if(!rawSeen){extend(e);drawWet()}return}
+ extend(e);cur.pred=e.getPredictedEvents?e.getPredictedEvents().slice(0,2).map(pt):null;kick()};
 cv.onpointerup=cv.onpointercancel=e=>{if(e&&e.isPrimary===false)return;clearTimeout(lp);if(drag){dragEnd();return}let s=cur;cur=null;if(!s)return;if(s.raw&&s.length>1)s.push(s.raw);delete s.raw;delete s.pred;
- if(down.len<8&&performance.now()-down.t<350&&tapCycle(down.p)){return}
+ if(down.len<8&&performance.now()-down.t<350&&tapCycle(down.p)){endWet();return}
  if(isScribble(s))scribble(s);else if(!lateBar(s)){const r=mergeRoot(s)||radical(s);attach(r||s)}
- rt=setTimeout(recognize,RECOGNISE_MS);kick()};
+ rt=setTimeout(recognize,RECOGNISE_MS);endWet();kick()};
 addEventListener('resize',fit);
 document.fonts.load('40px H').then(()=>{fit()});fit();
 
@@ -428,7 +448,7 @@ function fitRings(){document.querySelectorAll('#panel .opt').forEach((b,n)=>{con
  p.setAttribute('d',`M${X(.1)} ${Y(.66)}C${X(.01+j)} ${Y(.22)} ${X(.3)} ${Y(.02)} ${X(.55)} ${Y(.07)}C${X(.86)} ${Y(.11)} ${X(1.01)} ${Y(.34)} ${X(.94)} ${Y(.66)}C${X(.88)} ${Y(.95)} ${X(.5)} ${Y(1.01-j)} ${X(.3)} ${Y(.93)}C${X(.09)} ${Y(.85)} ${X(-.01)} ${Y(.58)} ${X(.1)} ${Y(.28)}`)})}
 function menuBody(){
  if(TAB=='math')return row('results','fmt',[['dec','decimal'],['frac','fraction'],['mixed','mixed']])+`<p class="hint">${T('resultsHint')}</p>`+row('angles','angle',[['rad','radians'],['deg','degrees']])+row('calculate','mode',[['instant','instant'],['demand','onDemand']])+`<p class="hint">${T('calculateHint')}</p>`;
- if(TAB=='app')return row('language','lang',[['en','English'],['fr','Français']],LANG)+row('theme','theme',[['dark','dark'],['light','light']])+(hasUpdater()?row('updates','updates',[['auto','auto'],['off','off']])+`<div class="tools">${updTools()}</div><p class="hint">${updHint()}</p>`:'');
+ if(TAB=='app')return row('language','lang',[['en','English'],['fr','Français']],LANG)+row('theme','theme',[['dark','dark'],['light','light']])+row('fastInk','fastink',[['on','on'],['off','off']])+`<p class="hint">${T('fastInkHint')}</p>`+(hasUpdater()?row('updates','updates',[['auto','auto'],['off','off']])+`<div class="tools">${updTools()}</div><p class="hint">${updHint()}</p>`:'');
  return `<div class="tools">${tool('hist','hist',T('history'))}${tool('copy','copy',T('copyResult'))}${tool('img','share',T('shareImage'))}${tool('addmem','mem',T('toMemory'))}${tool('clrmem','trash',T('emptyMemory'))}${tool('clear','eraser',T('clearCanvas'),'danger')}</div><p class="hint">${T('dragHint')}</p>`}
 function openSheet(page){const p=$('panel'),s=$('sheet'),first=s.style.display!='block';s.style.display='block';
  if(page=='hist'){p.innerHTML=`<div class="head"><button class="iconbtn" data-a="back" aria-label="${T('back')}">${ico('back')}</button><h2>${T('history')}</h2><button class="done" data-a="hexp">${T('export')}</button></div>`+
@@ -438,7 +458,7 @@ function openSheet(page){const p=$('panel'),s=$('sheet'),first=s.style.display!=
 const cleanAns=L=>L&&L.at?L.at.replace(/^=/,''):'';
 $('panel').onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.tab){TAB=d.tab;openSheet('main');return}
- if(d.k){SET[d.k]=d.v;saveSet();b.parentNode.querySelectorAll('.opt').forEach(o=>o.classList.toggle('on',o===b));if(d.k==='lang'){LANG=I18n.resolve(d.v,navigator.language);applyLang();refreshAll();openSheet('main');return}if(d.k==='theme')applyTheme();else if(d.k!=='updates')refreshAll();else if(SET.updates==='auto')checkUpdates(false);return}
+ if(d.k){SET[d.k]=d.v;saveSet();b.parentNode.querySelectorAll('.opt').forEach(o=>o.classList.toggle('on',o===b));if(d.k==='fastink')return;if(d.k==='lang'){LANG=I18n.resolve(d.v,navigator.language);applyLang();refreshAll();openSheet('main');return}if(d.k==='theme')applyTheme();else if(d.k!=='updates')refreshAll();else if(SET.updates==='auto')checkUpdates(false);return}
  const i=+d.i;switch(d.a){case'done':closeSheet();break;case'hist':openSheet('hist');break;case'back':openSheet('main');break;
   case'copy':{const t=cleanAns(lastL&&lines.includes(lastL)?lastL:lines.find(L=>L.at));t?copyText(t):toast(T('noResult'));closeSheet();break}
   case'img':{const u=exportPNG();if(!u)toast(T('nothingToShare'));else if(window.Android&&Android.shareImage)Android.shareImage(u.split(',')[1]);else window.open(u);closeSheet();break}

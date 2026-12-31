@@ -13,6 +13,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.util.Base64;
 import android.util.Log;
+import android.view.MotionEvent;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -283,6 +284,13 @@ public class MainActivity extends Activity {
 
     web = new WebView(this);
     web.setBackgroundColor(Color.BLACK);
+    // Fast ink: deliver the pen's movements as they happen, not once per screen refresh.
+    web.setOnTouchListener(new View.OnTouchListener() {
+      @Override public boolean onTouch(View view, MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) view.requestUnbufferedDispatch(event);
+        return false;   // the page still receives the touch
+      }
+    });
     getWindow().setBackgroundDrawable(new ColorDrawable(Color.BLACK));
     setContentView(web);
 
